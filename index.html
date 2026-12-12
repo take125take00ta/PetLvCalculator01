@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>強化スロット最適化ツール</title>
+<meta name="claude:search" content="3匹のペット(強化スロット)に育成素材を投入するとき、現在の振り方より振り直したほうが得かどうかも案内し、攻撃力の合計が最大になるレベルの振り分けを計算するツール。現在のレベルと追加素材量を入力すると、最適な目標レベルと代替案を表示する。育成シミュレーター、強化計算機に似ている。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1d1d1b;--sub:#6b6a63;--ac:#2f6fed;--acbg:#e8efff;--bd:#dedcd3;--ok:#1a7f4b;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17181b;--card:#222428;--tx:#ececea;--sub:#9a9a94;--ac:#7aa5ff;--acbg:#26324d;--bd:#34363c;--ok:#5fd19a}}
+:root[data-theme="dark"]{--bg:#17181b;--card:#222428;--tx:#ececea;--sub:#9a9a94;--ac:#7aa5ff;--acbg:#26324d;--bd:#34363c;--ok:#5fd19a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.25rem;margin:0 0 4px}
+.note{color:var(--sub);font-size:.85rem;margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+label{display:block;font-size:.8rem;color:var(--sub);margin-bottom:4px}
+input{width:100%;font-size:1.05rem;padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
+.col{flex:1;min-width:90px}
+.big{flex:2;min-width:180px}
+button{font-size:.85rem;padding:8px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);cursor:pointer}
+.res{display:flex;gap:8px}
+.slot{flex:1;text-align:center;background:var(--acbg);border-radius:12px;padding:10px 4px}
+.slot small{display:block;color:var(--sub);font-size:.75rem}
+.slot b{display:block;font-size:1.5rem;color:var(--ac)}
+.slot span{display:block;font-size:.8rem;color:var(--sub)}
+.sum{margin-top:12px;font-size:.95rem}
+.sum b{color:var(--ok)}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+h2{font-size:1rem;margin:0 0 8px}
+.warn{color:var(--sub);font-size:.78rem;margin-top:10px}
+.adv{border-color:var(--ac);font-size:.92rem}
+.adv b{color:var(--ac)}
+</style>
+</head>
+<body>
+<main>
+<h1>強化スロット最適化ツール</h1>
+<p class="note">3匹のペットの攻撃力合計が最大になる振り方を計算します(HPは攻撃力の約5倍なので同じ結果です)。</p>
+
+<div class="card">
+<div class="row">
+<div class="col"><label>ペット1の現在Lv</label><input id="c0" type="number" min="1" max="80" value="1" inputmode="numeric"></div>
+<div class="col"><label>ペット2の現在Lv</label><input id="c1" type="number" min="1" max="80" value="1" inputmode="numeric"></div>
+<div class="col"><label>ペット3の現在Lv</label><input id="c2" type="number" min="1" max="80" value="1" inputmode="numeric"></div>
+</div>
+<div class="row" style="margin-top:12px;align-items:flex-end">
+<div class="big"><label>これから投入できる育成素材</label><input id="bud" type="number" min="0" placeholder="骨の数を入力" inputmode="numeric"></div>
+<div class="col"><button id="reset">リセット</button></div>
+</div>
+</div>
+
+<div class="card" id="out"></div>
+<div id="adv"></div>
+
+<div class="card">
+<h2>次点の振り方(上位5件)</h2>
+<div class="wrap"><table id="alt"></table></div>
+<p class="warn">Lv1〜59は表のとおり正確な値、Lv60〜80は丸められた数値から推定した値(誤差は0.5%程度)で計算しています。</p>
+</div>
+</main>
+<script>
+const CST=[1,2,4,6,9,12,16,20,25,30,40,50,60,70,80,90,100,110,120,130,150,170,190,210,230,250,270,290,310,330,370,410,450,490,530,570,610,650,690,730,800,870,940,1010,1080,1150,1220,1290,1360,1430,1540,1650,1760,1870,1980,2090,2200,2310,2420,2530,2690,2850,3010,3170,3330,3490,3650,3810,3970,4130,4350,4570,4790,5010,5230,5450,5670,5890,6110];
+const ATK=[0,30,36,42,48,54,66,78,90,102,114,132,150,168,186,204,240,276,312,348,384,444,504,564,624,684,768,852,936,1020,1104,1230,1356,1482,1608,1734,1902,2070,2238,2406,2574,2808,3042,3276,3510,3744,4050,4356,4662,4968,5274,5712,6150,6588,7026,7464,8034,8604,9174,9744];
+const M=[139,181,219,260];
+for(let L=59;L<80;L++){const inc=L<60?570:M[Math.floor((L-60)/5)]*6;ATK[L+1]=ATK[L]+inc;}
+const CUM=[0,0];for(let l=2;l<=80;l++)CUM[l]=CUM[l-1]+CST[l-2];
+const $=id=>document.getElementById(id);
+const fmt=n=>Math.round(n).toLocaleString('ja-JP');
+const clamp=v=>Math.max(1,Math.min(80,parseInt(v)||1));
+function solve(cur,bud){
+  
+  
+  const need=(f,t)=>CUM[t]-CUM[f];
+  const cands=[];
+  for(let a=cur[0];a<=80;a++){const ca=need(cur[0],a);if(ca>bud)break;
+    for(let b=cur[1];b<=80;b++){const cb=need(cur[1],b);if(ca+cb>bud)break;
+      const rem=bud-ca-cb;let c=cur[2];
+      while(c<80&&need(cur[2],c+1)<=rem)c++;
+      const cost=ca+cb+need(cur[2],c);
+      cands.push({l:[a,b,c],cost,v:ATK[a]+ATK[b]+ATK[c]});
+    }}
+  cands.sort((x,y)=>y.v-x.v||x.cost-y.cost);
+  return cands;}
+function calc(){const cur=[0,1,2].map(i=>clamp($('c'+i).value));const bud=Math.max(0,parseInt($('bud').value)||0);const cands=solve(cur,bud);const best=cands[0],base=cur.reduce((s,l)=>s+ATK[l],0);
+  $('out').innerHTML=
+    '<div class="res">'+best.l.map((l,i)=>({f:cur[i],t:l})).sort((x,y)=>y.t-x.t||y.f-x.f).map((p,i)=>'<div class="slot"><small>ペット'+(i+1)+'</small><b>Lv'+p.t+'</b><span>'+p.f+' → '+p.t+'</span></div>').join('')+'</div>'+
+    '<div class="sum">攻撃力合計 '+fmt(base)+' → <b>'+fmt(best.v)+'</b>(+'+fmt(best.v-base)+')<br>使用素材 '+fmt(best.cost)+' / 残り '+fmt(bud-best.cost)+'</div>';
+  const spent=cur.reduce((s,l)=>s+CUM[l],0),tot=spent+bud,fresh=solve([1,1,1],tot)[0];
+  $('adv').innerHTML=(spent>0&&fresh.v>best.v)?'<div class="card adv"><b>振り直しの提案</b><br>これまでの投入 '+fmt(spent)+' + 追加 '+fmt(bud)+' = 素材合計 '+fmt(tot)+'。1から振り直すと攻撃力合計は <b>'+fmt(fresh.v)+'</b>(今の続きから進めた場合より +'+fmt(fresh.v-best.v)+')。<br>目標Lv: '+fresh.l.slice().sort((x,y)=>y-x).join(' / ')+'(使用 '+fmt(fresh.cost)+')</div>':'';
+  const seen=new Set(),rows=[];
+  for(const c of cands){const k=c.l.slice().sort((x,y)=>y-x).join();if(seen.has(k))continue;seen.add(k);rows.push(c);if(rows.length>=5)break;}
+  $('alt').innerHTML='<tr><th>目標Lv</th><th>攻撃力合計</th><th>使用素材</th></tr>'+rows.map(r=>'<tr><td>'+r.l.slice().sort((x,y)=>y-x).join(' / ')+'</td><td>'+fmt(r.v)+'</td><td>'+fmt(r.cost)+'</td></tr>').join('');
+}
+['c0','c1','c2','bud'].forEach(id=>$(id).addEventListener('input',calc));
+$('reset').addEventListener('click',()=>{['c0','c1','c2'].forEach(id=>$(id).value=1);$('bud').value='';calc();});
+calc();
+</script>
+</body>
+</html>
